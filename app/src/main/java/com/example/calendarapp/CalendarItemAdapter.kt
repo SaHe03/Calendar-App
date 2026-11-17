@@ -29,6 +29,18 @@ class CalendarItemAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onBindViewHolder(
+        holder: ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.any { it === ExpansionPayload }) {
+            holder.bindExpansion(getItem(position).id == expandedItemId)
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
+
     inner class ViewHolder(
         private val binding: CalendarItemBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -65,9 +77,7 @@ class CalendarItemAdapter(
                 }
             }
 
-            val expanded = item.id == expandedItemId
-            itemEditButton.visibility = if (expanded) View.VISIBLE else View.GONE
-            itemDeleteButton.visibility = if (expanded) View.VISIBLE else View.GONE
+            bindExpansion(item.id == expandedItemId)
 
             root.setOnClickListener {
                 val previousExpandedId = expandedItemId
@@ -87,11 +97,16 @@ class CalendarItemAdapter(
                 onCompletionChanged(item, isChecked)
             }
         }
+
+        fun bindExpansion(expanded: Boolean) = with(binding) {
+            itemEditButton.visibility = if (expanded) View.VISIBLE else View.GONE
+            itemDeleteButton.visibility = if (expanded) View.VISIBLE else View.GONE
+        }
     }
 
     private fun notifyItemChangedById(id: Long) {
         val index = currentList.indexOfFirst { it.id == id }
-        if (index >= 0) notifyItemChanged(index)
+        if (index >= 0) notifyItemChanged(index, ExpansionPayload)
     }
 
     private object ItemDiff : DiffUtil.ItemCallback<CalendarItem>() {
@@ -101,4 +116,6 @@ class CalendarItemAdapter(
         override fun areContentsTheSame(oldItem: CalendarItem, newItem: CalendarItem): Boolean =
             oldItem == newItem
     }
+
+    private object ExpansionPayload
 }

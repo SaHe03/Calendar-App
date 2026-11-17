@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:calendar="http://schemas.android.com/apk/res-auto"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-        tools:context=".MainOverviewFragment"
-    >
+    tools:context=".MainOverviewFragment">
 
     <!--text view for displaying the selected date
         The green leave it for the selection date in overview
@@ -14,7 +13,7 @@
     -->
     <TextView
         android:id="@+id/idTVDate"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_margin="10dp"
         android:gravity="center"
@@ -27,26 +26,35 @@
         android:clickable="true"
         android:focusable="true"
         android:background="?attr/selectableItemBackground"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
         />
 
     <!-- Add CalendarView to display the Calendar -->
     <com.kizitonwose.calendar.view.CalendarView
         android:id="@+id/calendarView"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        calendar:cv_dayViewResource="@layout/calendar_day_layout"
-        android:layout_below="@id/idTVDate"
+        app:cv_dayViewResource="@layout/calendar_day_layout"
         android:layout_marginTop="30dp"
-        calendar:cv_daySize="seventhWidth"
-        android:layout_margin="5dp"
+        android:layout_marginHorizontal="5dp"
+        app:cv_daySize="seventhWidth"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/idTVDate"
         />
+
     <LinearLayout
         android:id="@+id/summaryPanel"
-        android:layout_width="match_parent"
-        android:layout_height="250dp"
-        android:layout_below="@id/calendarView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:orientation="vertical"
         android:layout_margin="5dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/calendarView"
         >
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/dailySummaryList"
@@ -58,4 +66,4 @@
             />
     </LinearLayout>
 
-</RelativeLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

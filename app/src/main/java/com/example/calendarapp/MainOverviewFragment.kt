@@ -11,7 +11,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.calendarapp.databinding.MainOverviewBinding
 import com.kizitonwose.calendar.core.CalendarDay
@@ -63,7 +62,7 @@ class MainOverviewFragment : Fragment() {
                     is HabitCheck -> R.id.nav_habits
                     is Todo -> R.id.nav_todo
                 }
-                findNavController().navigate(destination)
+                (requireActivity() as MainActivity).selectBottomDestination(destination)
             },
             onCompletionChanged = viewModel::toggleComplete,
         )
