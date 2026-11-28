@@ -10,6 +10,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="appointment_Tag_Color">#1976D2</color>
     <color name="period_Tag_Color">#C9042B</color>
+    <color name="period_prediction_marker">#BCABED</color>
     <color name="period_Spotty_Color">#AB4B52</color>
     <color name="period_Normal_Color">#FF0000</color>
     <color name="period_Heavy_Color">#930000</color>
@@ -17,5 +18,8 @@
     <color name="period_Expecting_Color">#FF69B4</color>
     <color name="period_Pregnant_Color">#800080</color>
     <color name="habit_Tag_Color">#EF6C00</color>
+    <color name="habit_predicted">#FFD5AE</color>
+    <color name="summary_outline">#A19BA7</color>
+    <color name="summary_scrollbar">#746784</color>
     <color name="todo_Tag_Color">#FFF200</color>
 </resources>

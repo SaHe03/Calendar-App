@@ -1,5 +1,6 @@
 package com.example.calendarapp
 
+import android.graphics.Paint
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -7,115 +8,140 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.calendarapp.databinding.CalendarItemBinding
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 class CalendarItemAdapter(
     private val onDeleteRequested: (CalendarItem) -> Unit,
     private val onEditRequested: (CalendarItem) -> Unit,
     private val onCompletionChanged: (CalendarItem, Boolean) -> Unit,
+    private val onHabitStatusChanged: (HabitOccurrence, HabitStatus) -> Unit = { _, _ -> },
 ) : ListAdapter<CalendarItem, CalendarItemAdapter.ViewHolder>(ItemDiff) {
 
     private var expandedItemId: Long? = null
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val binding = CalendarItemBinding.inflate(
-            LayoutInflater.from(parent.context),
-            parent,
-            false,
-        )
-        return ViewHolder(binding)
-    }
+    init { stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(getItem(position))
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(
+        CalendarItemBinding.inflate(LayoutInflater.from(parent.context), parent, false),
+    )
 
-    override fun onBindViewHolder(
-        holder: ViewHolder,
-        position: Int,
-        payloads: MutableList<Any>,
-    ) {
-        if (payloads.any { it === ExpansionPayload }) {
-            holder.bindExpansion(getItem(position).id == expandedItemId)
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(getItem(position))
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it === ExpansionChanged }) {
+            holder.bindExpansion(getItem(position))
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
     }
 
-    inner class ViewHolder(
-        private val binding: CalendarItemBinding,
-    ) : RecyclerView.ViewHolder(binding.root) {
-
+    inner class ViewHolder(private val binding: CalendarItemBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: CalendarItem) = with(binding) {
             itemCheckBox.setOnCheckedChangeListener(null)
             itemCheckBox.visibility = View.GONE
-            itemCheckBox.isChecked = false
+            habitStatusActions.visibility = View.GONE
+            itemTextName.paintFlags = itemTextName.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            itemDateLabel.text = formatDate(item.dateKey)
 
             when (item) {
                 is Appointment -> {
-                    itemTextName.text = "${item.title} · ${item.time} ${item.meridiem}"
-                    itemTextNotes.text = item.notes
+                    val time = AppointmentTimeFormat.read(root.context).display(item.time)
+                    itemTextName.text = root.context.getString(R.string.appointment_row, item.title, time)
+                    itemTextNotes.text = item.notes.ifBlank { root.context.getString(R.string.no_notes) }
                 }
                 is PeriodLog -> {
-                    itemTextName.text = item.flow.name.lowercase().replaceFirstChar { it.uppercase() }
-                    itemTextNotes.text = item.notes
+                    val title = if (item.startsCycle && item.dateKey == item.displayDateKey) R.string.logged_cycle_start else R.string.logged_period
+                    itemDateLabel.text = formatDate(item.displayDateKey)
+                    itemTextName.text = root.context.getString(title, item.flow.displayName())
+                    itemTextNotes.text = item.notes.ifBlank { root.context.getString(R.string.no_notes) }
+                }
+                is PeriodPrediction -> {
+                    itemDateLabel.text = formatDate(item.displayDateKey)
+                    itemTextName.text = root.context.getString(if (item.overdue) R.string.predicted_period_overdue else R.string.predicted_period)
+                    itemTextNotes.text = root.context.getString(R.string.predicted_period_range, formatDate(item.dateKey), formatDate(item.endDateKey))
                 }
                 is HabitCheck -> {
                     itemTextName.text = item.habitName
-                    itemTextNotes.text = if (item.frequency == 1) {
-                        "Every day"
-                    } else {
-                        "Every ${item.frequency} days"
+                    itemTextNotes.text = frequencyText(item.frequency, item.notes)
+                }
+                is HabitOccurrence -> {
+                    itemTextName.text = item.habit.habitName
+                    itemTextNotes.text = buildString {
+                        append(frequencyText(item.habit.frequency, item.habit.notes))
+                        append(" · ")
+                        append(when (item.status) {
+                            HabitStatus.COMPLETE -> root.context.getString(R.string.habit_status_complete)
+                            HabitStatus.SKIPPED -> root.context.getString(
+                                if (item.automaticallySkipped) R.string.habit_status_missed else R.string.habit_status_skipped,
+                            )
+                            HabitStatus.UNRECORDED -> root.context.getString(R.string.habit_status_unrecorded)
+                        })
+                        if (item.isExpected) append(" · ${root.context.getString(R.string.expected_on, formatDate(item.expectedDateKey))}")
                     }
-                    itemCheckBox.visibility = View.VISIBLE
-                    itemCheckBox.isChecked = item.currentStatus == HabitStatus.COMPLETE
+                    habitStatusActions.visibility = View.VISIBLE
                 }
                 is Todo -> {
                     itemTextName.text = item.title
-                    itemTextNotes.text = item.notes
+                    itemTextNotes.text = item.notes.ifBlank { root.context.getString(R.string.no_notes) }
                     itemCheckBox.visibility = View.VISIBLE
                     itemCheckBox.isChecked = item.isComplete
+                    if (item.isComplete) itemTextName.paintFlags = itemTextName.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                 }
             }
 
-            bindExpansion(item.id == expandedItemId)
-
+            val editable = item !is PeriodPrediction
+            bindExpansion(item)
             root.setOnClickListener {
-                val previousExpandedId = expandedItemId
+                if (!editable) return@setOnClickListener
+                val old = expandedItemId
                 expandedItemId = if (expandedItemId == item.id) null else item.id
-                previousExpandedId?.let { notifyItemChangedById(it) }
-                notifyItemChangedById(item.id)
+                if (old != item.id) old?.let(::notifyById)
+                bindExpansion(item)
             }
-            itemEditButton.setOnClickListener {
-                expandedItemId = null
-                onEditRequested(item)
-            }
+            itemEditButton.setOnClickListener { expandedItemId = null; onEditRequested(item) }
             itemDeleteButton.setOnClickListener {
                 expandedItemId = null
+                bindExpansion(item)
                 onDeleteRequested(item)
             }
-            itemCheckBox.setOnCheckedChangeListener { _, isChecked ->
-                onCompletionChanged(item, isChecked)
+            itemCheckBox.setOnCheckedChangeListener { _, checked -> onCompletionChanged(item, checked) }
+            if (item is HabitOccurrence) {
+                habitCompleteButton.setOnClickListener { onHabitStatusChanged(item, HabitStatus.COMPLETE) }
+                habitSkipButton.setOnClickListener { onHabitStatusChanged(item, HabitStatus.SKIPPED) }
+                habitClearButton.setOnClickListener { onHabitStatusChanged(item, HabitStatus.UNRECORDED) }
             }
         }
 
-        fun bindExpansion(expanded: Boolean) = with(binding) {
+        fun bindExpansion(item: CalendarItem) = with(binding) {
+            val expanded = expandedItemId == item.id && item !is PeriodPrediction
             itemEditButton.visibility = if (expanded) View.VISIBLE else View.GONE
             itemDeleteButton.visibility = if (expanded) View.VISIBLE else View.GONE
         }
+
+        private fun frequencyText(frequency: Int, notes: String): String {
+            val frequencyLabel = if (frequency == 1) binding.root.context.getString(R.string.every_day) else {
+                binding.root.resources.getQuantityString(R.plurals.every_n_days, frequency, frequency)
+            }
+            return if (notes.isBlank()) frequencyLabel else "$frequencyLabel · $notes"
+        }
     }
 
-    private fun notifyItemChangedById(id: Long) {
+    private fun notifyById(id: Long) {
         val index = currentList.indexOfFirst { it.id == id }
-        if (index >= 0) notifyItemChanged(index, ExpansionPayload)
+        if (index >= 0) notifyItemChanged(index, ExpansionChanged)
     }
+
+    private object ExpansionChanged
 
     private object ItemDiff : DiffUtil.ItemCallback<CalendarItem>() {
-        override fun areItemsTheSame(oldItem: CalendarItem, newItem: CalendarItem): Boolean =
-            oldItem.id == newItem.id
-
-        override fun areContentsTheSame(oldItem: CalendarItem, newItem: CalendarItem): Boolean =
-            oldItem == newItem
+        override fun areItemsTheSame(oldItem: CalendarItem, newItem: CalendarItem) = oldItem.id == newItem.id
+        override fun areContentsTheSame(oldItem: CalendarItem, newItem: CalendarItem) = oldItem == newItem
     }
 
-    private object ExpansionPayload
+    private companion object {
+        val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy")
+        fun formatDate(value: String): String = runCatching { LocalDate.parse(value).format(DATE_FORMAT) }.getOrDefault(value)
+        fun PeriodFlowStatus.displayName() = name.lowercase().replaceFirstChar { it.uppercase() }
+    }
 }

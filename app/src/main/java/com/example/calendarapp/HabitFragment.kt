@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -13,12 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.calendarapp.databinding.HabitFragmentBinding
-import com.kizitonwose.calendar.core.CalendarDay
-import com.kizitonwose.calendar.core.DayPosition
-import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.kizitonwose.calendar.view.MonthDayBinder
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -27,156 +23,110 @@ class HabitFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: CalendarViewModel by activityViewModels()
     private lateinit var itemAdapter: CalendarItemAdapter
+    private lateinit var backCallback: OnBackPressedCallback
+    private lateinit var reminderEditor: ReminderEditor
     private var state = CalendarUiState()
     private var editingHabit: HabitCheck? = null
+    private var editorDate = LocalDate.now()
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = HabitFragmentBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        setupEventList()
-        setupEditor()
-        setupCalendar()
-        binding.idTVDate.setOnClickListener { showDatePicker() }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect(::render)
+        backCallback = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = closeEditor() }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+        setupList(); setupEditor(); setupCalendar()
+        binding.idTVDate.setOnClickListener {
+            showDatePicker(state.selectedDate) { date ->
+                viewModel.selectDate(date)
+                binding.calendarView.revealCalendarDate(viewModel, date)
             }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.uiState.collect(::render) }
         }
     }
 
-    private fun setupEventList() {
+    private fun setupList() {
         itemAdapter = CalendarItemAdapter(
             onDeleteRequested = viewModel::delete,
             onEditRequested = viewModel::requestEdit,
             onCompletionChanged = viewModel::toggleComplete,
+            onHabitStatusChanged = { occurrence, status -> viewModel.setHabitStatus(occurrence.habit.id, LocalDate.parse(occurrence.dateKey), status) },
         )
-        binding.habitSummaryList.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = itemAdapter
-        }
+        binding.habitSummaryList.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = itemAdapter }
     }
 
     private fun setupEditor() = with(binding) {
+        reminderEditor = ReminderEditor(reminderFields, timeLabel = R.string.choose_reminder_time)
         addNewHabitButton.setOnClickListener { openEditor(null) }
         closeHabitButton.setOnClickListener { closeEditor() }
+        habitStartDateInput.setOnClickListener { showDatePicker(editorDate) { date -> editorDate = date; habitStartDateInput.setText(date.format(DISPLAY_DATE)) } }
         confirmHabitButton.setOnClickListener {
             val name = habitTitleInput.text.toString().trim()
-            if (name.isBlank()) {
-                habitTitleInput.error = "Enter a habit name"
-                return@setOnClickListener
-            }
-            val frequency = habitFrequencyInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            if (name.isBlank()) { habitTitleInput.error = getString(R.string.habit_name_error); return@setOnClickListener }
+            val frequency = habitFrequencyInput.text.toString().toIntOrNull()
+            if (frequency == null || frequency !in 1..365) { habitFrequencyInput.error = getString(R.string.habit_frequency_error); return@setOnClickListener }
+            if (!reminderEditor.validate()) return@setOnClickListener
             val previous = editingHabit
             val habit = HabitCheck(
-                dateKey = previous?.dateKey ?: state.selectedDateKey,
-                habitName = name,
-                frequency = frequency,
-                currentStatus = previous?.currentStatus ?: HabitStatus.INCOMPLETE,
-                id = previous?.id ?: 0,
+                editorDate.toString(), name, frequency, notes = habitNotesInput.text.toString().trim(),
+                id = previous?.id ?: 0, reminderTime = reminderEditor.time.takeIf { reminderEditor.enabled },
             )
             if (previous == null) viewModel.add(habit) else viewModel.update(habit)
+            if (habit.reminderTime != null) (requireActivity() as MainActivity).requestReminderPermission()
             closeEditor()
         }
     }
 
     private fun openEditor(habit: HabitCheck?) = with(binding) {
         editingHabit = habit
+        editorDate = habit?.let { LocalDate.parse(it.dateKey) } ?: state.selectedDate
         habitTitleInput.setText(habit?.habitName.orEmpty())
-        habitFrequencyInput.setText(habit?.frequency?.toString().orEmpty())
-        confirmHabitButton.setText(
-            if (habit == null) R.string.add_habit_text else R.string.save_changes,
-        )
+        habitStartDateInput.setText(editorDate.format(DISPLAY_DATE))
+        habitFrequencyInput.setText((habit?.frequency ?: 1).toString())
+        habitNotesInput.setText(habit?.notes.orEmpty())
+        reminderEditor.bind(habit?.reminderTime != null, time = habit?.reminderTime)
+        habitAddNewPanel.scrollTo(0, 0)
+        confirmHabitButton.setText(if (habit == null) R.string.add_habit_text else R.string.save_changes)
         habitSummaryPanel.isVisible = false
+        calendarView.isVisible = false
+        idTVDate.isVisible = false
         habitAddNewPanel.isVisible = true
+        backCallback.isEnabled = true
     }
 
     private fun closeEditor() {
         editingHabit = null
-        viewModel.clearEditRequest()
         binding.habitAddNewPanel.isVisible = false
         binding.habitSummaryPanel.isVisible = true
+        binding.calendarView.isVisible = true
+        binding.idTVDate.isVisible = true
+        backCallback.isEnabled = false
+        (requireActivity() as MainActivity).finishEditor()
     }
 
-    private fun setupCalendar() = with(binding.calendarView) {
-        dayBinder = object : MonthDayBinder<CalendarDayViewContainer> {
-            override fun create(view: View) = CalendarDayViewContainer(view)
-
-            override fun bind(container: CalendarDayViewContainer, day: CalendarDay) {
-                val dayBinding = container.binding
-                val hasHabit = state.items.any {
-                    it is HabitCheck && it.dateKey == day.date.toString()
-                }
-                dayBinding.calendarDayRoot.setBackgroundResource(0)
-                dayBinding.calendarDayText.apply {
-                    text = day.date.dayOfMonth.toString()
-                    setBackgroundResource(
-                        if (day.date == state.selectedDate) R.drawable.date_selector else 0,
-                    )
-                }
-                dayBinding.appointmentIndicator.isVisible = false
-                dayBinding.periodIndicator.isVisible = false
-                dayBinding.habitIndicator.isVisible = hasHabit
-                dayBinding.todoIndicator.isVisible = false
-                dayBinding.calendarDayRoot.setOnClickListener {
-                    viewModel.selectDate(day.date)
-                    if (day.position != DayPosition.MonthDate) {
-                        smoothScrollToMonth(YearMonth.from(day.date))
-                    }
-                }
-            }
-        }
-        val currentMonth = YearMonth.now()
-        setup(
-            currentMonth.minusMonths(12),
-            currentMonth.plusMonths(12),
-            firstDayOfWeekFromLocale(),
-        )
-        scrollToMonth(currentMonth)
-    }
+    private fun setupCalendar() = binding.calendarView.setupCalendar(viewModel, CalendarSection.HABITS) { state }
 
     private fun render(newState: CalendarUiState) {
+        val previous = state
         state = newState
-        binding.idTVDate.text = newState.selectedDate.format(DATE_FORMAT)
-        itemAdapter.submitList(newState.itemsForSelectedDate().filterIsInstance<HabitCheck>())
-        binding.calendarView.notifyCalendarChanged()
-
-        val requestedEdit = newState.editingItem as? HabitCheck
-        if (requestedEdit != null && editingHabit?.id != requestedEdit.id) {
-            openEditor(requestedEdit)
-        }
+        binding.idTVDate.text = newState.selectedDate.format(DISPLAY_DATE)
+        val rows = newState.selectedDay.habits
+        itemAdapter.submitList(rows)
+        binding.habitEmptyState.isVisible = rows.isEmpty()
+        binding.calendarView.redrawChangedDays(previous, newState)
+        val requested = newState.editingItem as? HabitCheck
+        if (requested != null && editingHabit?.id != requested.id) openEditor(requested)
     }
 
-    private fun showDatePicker() {
-        val selectedDate = state.selectedDate
-        DatePickerDialog(
-            requireContext(),
-            { _, year, month, dayOfMonth ->
-                val date = LocalDate.of(year, month + 1, dayOfMonth)
-                viewModel.selectDate(date)
-                binding.calendarView.smoothScrollToDate(date)
-            },
-            selectedDate.year,
-            selectedDate.monthValue - 1,
-            selectedDate.dayOfMonth,
-        ).show()
+    private fun showDatePicker(initial: LocalDate, onPicked: (LocalDate) -> Unit) {
+        DatePickerDialog(requireContext(), { _, y, m, d -> onPicked(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
     }
 
-    override fun onDestroyView() {
-        binding.habitSummaryList.adapter = null
-        _binding = null
-        super.onDestroyView()
-    }
-
-    private companion object {
-        val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
-    }
+    override fun onDestroyView() { editingHabit = null; binding.habitSummaryList.adapter = null; _binding = null; super.onDestroyView() }
+    private companion object { val DISPLAY_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yyyy") }
 }

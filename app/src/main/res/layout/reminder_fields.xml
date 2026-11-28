@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="16dp"
+    android:orientation="vertical">
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/reminderSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clickable="true"
+        android:focusable="true"
+        android:minHeight="48dp"
+        android:text="@string/remind_me"
+        app:showText="false" />
+
+    <Button
+        android:id="@+id/reminderTimeButton"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/choose_reminder_time"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/reminderAtEventNote"
+        style="@style/HelpBody"
+        android:text="@string/reminder_at_event_note"
+        android:visibility="gone" />
+
+    <EditText
+        android:id="@+id/reminderAdvanceHours"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/reminder_hours_before"
+        android:inputType="number"
+        android:visibility="gone" />
+</LinearLayout>

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -13,12 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.calendarapp.databinding.TodoFragmentBinding
-import com.kizitonwose.calendar.core.CalendarDay
-import com.kizitonwose.calendar.core.DayPosition
-import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.kizitonwose.calendar.view.MonthDayBinder
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -27,155 +23,115 @@ class ToDoFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: CalendarViewModel by activityViewModels()
     private lateinit var itemAdapter: CalendarItemAdapter
+    private lateinit var backCallback: OnBackPressedCallback
+    private lateinit var reminderEditor: ReminderEditor
     private var state = CalendarUiState()
     private var editingTodo: Todo? = null
+    private var editorDate = LocalDate.now()
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = TodoFragmentBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        setupEventList()
-        setupEditor()
-        setupCalendar()
-        binding.idTVDate.setOnClickListener { showDatePicker() }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect(::render)
+        backCallback = object : OnBackPressedCallback(false) { override fun handleOnBackPressed() = closeEditor() }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+        setupList(); setupEditor(); setupCalendar()
+        binding.idTVDate.setOnClickListener {
+            showDatePicker(state.selectedDate) { date ->
+                viewModel.selectDate(date)
+                if (binding.calendarView.isVisible) binding.calendarView.revealCalendarDate(viewModel, date)
             }
+        }
+        setCalendarExpanded(savedInstanceState?.getBoolean(CALENDAR_EXPANDED) == true)
+        binding.todoCalendarToggle.setOnClickListener { setCalendarExpanded(!binding.calendarView.isVisible) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.uiState.collect(::render) }
         }
     }
 
-    private fun setupEventList() {
-        itemAdapter = CalendarItemAdapter(
-            onDeleteRequested = viewModel::delete,
-            onEditRequested = viewModel::requestEdit,
-            onCompletionChanged = viewModel::toggleComplete,
-        )
-        binding.todoSummaryList.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = itemAdapter
-        }
+    private fun setupList() {
+        itemAdapter = CalendarItemAdapter(viewModel::delete, viewModel::requestEdit, viewModel::toggleComplete)
+        binding.todoSummaryList.apply { layoutManager = LinearLayoutManager(requireContext()); adapter = itemAdapter }
     }
 
     private fun setupEditor() = with(binding) {
+        reminderEditor = ReminderEditor(reminderFields, timeLabel = R.string.choose_due_time, allowsAdvance = true)
         addNewToDoButton.setOnClickListener { openEditor(null) }
         closeToDoButton.setOnClickListener { closeEditor() }
+        toDoDateInput.setOnClickListener { showDatePicker(editorDate) { date -> editorDate = date; toDoDateInput.setText(date.format(DISPLAY_DATE)) } }
         addToDoConfirmButton.setOnClickListener {
             val title = toDoTitleInput.text.toString().trim()
-            if (title.isBlank()) {
-                toDoTitleInput.error = "Enter a to-do"
-                return@setOnClickListener
-            }
+            if (title.isBlank()) { toDoTitleInput.error = getString(R.string.todo_title_error); return@setOnClickListener }
+            if (!reminderEditor.validate()) return@setOnClickListener
             val previous = editingTodo
+            val reminder = reminderEditor.event?.let { TodoReminder(checkNotNull(reminderEditor.time), it) }
             val todo = Todo(
-                dateKey = previous?.dateKey ?: state.selectedDateKey,
-                title = title,
-                notes = toDoNotesInput.text.toString().trim().ifBlank { "No notes" },
-                isComplete = previous?.isComplete ?: false,
-                id = previous?.id ?: 0,
+                editorDate.toString(), title, toDoNotesInput.text.toString().trim(),
+                previous?.isComplete ?: false, previous?.id ?: 0, reminder,
             )
             if (previous == null) viewModel.add(todo) else viewModel.update(todo)
+            if (reminder != null) (requireActivity() as MainActivity).requestReminderPermission()
             closeEditor()
         }
     }
 
     private fun openEditor(todo: Todo?) = with(binding) {
         editingTodo = todo
+        editorDate = todo?.let { LocalDate.parse(it.dateKey) } ?: state.selectedDate
         toDoTitleInput.setText(todo?.title.orEmpty())
+        toDoDateInput.setText(editorDate.format(DISPLAY_DATE))
         toDoNotesInput.setText(todo?.notes.orEmpty())
-        addToDoConfirmButton.setText(
-            if (todo == null) R.string.add_todo_text else R.string.save_changes,
-        )
+        reminderEditor.bind(todo?.reminder != null, time = todo?.reminder?.time, hoursBefore = todo?.reminder?.event?.hoursBefore)
+        toDoAddNewPanel.scrollTo(0, 0)
+        addToDoConfirmButton.setText(if (todo == null) R.string.add_todo_text else R.string.save_changes)
         todoSummaryPanel.isVisible = false
         toDoAddNewPanel.isVisible = true
+        backCallback.isEnabled = true
     }
 
     private fun closeEditor() {
         editingTodo = null
-        viewModel.clearEditRequest()
         binding.toDoAddNewPanel.isVisible = false
         binding.todoSummaryPanel.isVisible = true
+        backCallback.isEnabled = false
+        (requireActivity() as MainActivity).finishEditor()
     }
 
-    private fun setupCalendar() = with(binding.calendarView) {
-        dayBinder = object : MonthDayBinder<CalendarDayViewContainer> {
-            override fun create(view: View) = CalendarDayViewContainer(view)
-
-            override fun bind(container: CalendarDayViewContainer, day: CalendarDay) {
-                val dayBinding = container.binding
-                val hasTodo = state.items.any {
-                    it is Todo && it.dateKey == day.date.toString()
-                }
-                dayBinding.calendarDayRoot.setBackgroundResource(0)
-                dayBinding.calendarDayText.apply {
-                    text = day.date.dayOfMonth.toString()
-                    setBackgroundResource(
-                        if (day.date == state.selectedDate) R.drawable.date_selector else 0,
-                    )
-                }
-                dayBinding.appointmentIndicator.isVisible = false
-                dayBinding.periodIndicator.isVisible = false
-                dayBinding.habitIndicator.isVisible = false
-                dayBinding.todoIndicator.isVisible = hasTodo
-                dayBinding.calendarDayRoot.setOnClickListener {
-                    viewModel.selectDate(day.date)
-                    if (day.position != DayPosition.MonthDate) {
-                        smoothScrollToMonth(YearMonth.from(day.date))
-                    }
-                }
-            }
-        }
-        val currentMonth = YearMonth.now()
-        setup(
-            currentMonth.minusMonths(12),
-            currentMonth.plusMonths(12),
-            firstDayOfWeekFromLocale(),
-        )
-        scrollToMonth(currentMonth)
+    private fun setCalendarExpanded(expanded: Boolean) = with(binding) {
+        calendarView.isVisible = expanded
+        todoCalendarToggle.setText(if (expanded) R.string.hide_calendar else R.string.show_calendar)
+        if (expanded) calendarView.revealCalendarDate(viewModel, viewModel.calendarDate)
     }
+
+    private fun setupCalendar() = binding.calendarView.setupCalendar(viewModel, CalendarSection.TODOS) { state }
 
     private fun render(newState: CalendarUiState) {
+        val previous = state
         state = newState
-        binding.idTVDate.text = newState.selectedDate.format(DATE_FORMAT)
-        itemAdapter.submitList(newState.itemsForSelectedDate().filterIsInstance<Todo>())
-        binding.calendarView.notifyCalendarChanged()
-
-        val requestedEdit = newState.editingItem as? Todo
-        if (requestedEdit != null && editingTodo?.id != requestedEdit.id) {
-            openEditor(requestedEdit)
-        }
+        binding.idTVDate.text = newState.selectedDate.format(DISPLAY_DATE)
+        itemAdapter.submitList(newState.todos)
+        binding.todoEmptyState.isVisible = newState.todos.isEmpty()
+        binding.calendarView.redrawChangedDays(previous, newState)
+        val requested = newState.editingItem as? Todo
+        if (requested != null && editingTodo?.id != requested.id) openEditor(requested)
     }
 
-    private fun showDatePicker() {
-        val selectedDate = state.selectedDate
-        DatePickerDialog(
-            requireContext(),
-            { _, year, month, dayOfMonth ->
-                val date = LocalDate.of(year, month + 1, dayOfMonth)
-                viewModel.selectDate(date)
-                binding.calendarView.smoothScrollToDate(date)
-            },
-            selectedDate.year,
-            selectedDate.monthValue - 1,
-            selectedDate.dayOfMonth,
-        ).show()
+    private fun showDatePicker(initial: LocalDate, onPicked: (LocalDate) -> Unit) {
+        DatePickerDialog(requireContext(), { _, y, m, d -> onPicked(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
     }
 
-    override fun onDestroyView() {
-        binding.todoSummaryList.adapter = null
-        _binding = null
-        super.onDestroyView()
+    override fun onDestroyView() { editingTodo = null; binding.todoSummaryList.adapter = null; _binding = null; super.onDestroyView() }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        _binding?.let { outState.putBoolean(CALENDAR_EXPANDED, it.calendarView.isVisible) }
+        super.onSaveInstanceState(outState)
     }
 
     private companion object {
-        val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
+        val DISPLAY_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yyyy")
+        const val CALENDAR_EXPANDED = "calendar_expanded"
     }
 }

@@ -2,4 +2,26 @@
 <resources>
 
     <style name="Theme.CalendarApp" parent="Theme.MaterialComponents.Light.NoActionBar" />
+
+    <style name="SummaryList">
+        <item name="android:background">@drawable/summary_border</item>
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:fadeScrollbars">false</item>
+        <item name="android:scrollbarSize">5dp</item>
+        <item name="android:scrollbarStyle">insideInset</item>
+        <item name="android:scrollbarThumbVertical">@drawable/summary_scroll_thumb</item>
+    </style>
+
+    <style name="HelpHeading" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="HelpBody" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+    </style>
 </resources>

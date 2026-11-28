@@ -5,7 +5,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="48dp"
-    android:maxHeight="120dp"
     android:padding="12dp"
     android:clickable="true"
     android:focusable="true"
@@ -40,10 +39,54 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@id/itemEditButton"
         app:layout_constraintStart_toStartOf="@id/itemTextName"
         app:layout_constraintTop_toBottomOf="@id/itemTextName" />
+
+    <TextView
+        android:id="@+id/itemDateLabel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textSize="12sp"
+        app:layout_constraintStart_toStartOf="@id/itemTextName"
+        app:layout_constraintEnd_toStartOf="@id/itemEditButton"
+        app:layout_constraintTop_toBottomOf="@id/itemTextNotes" />
+
+    <LinearLayout
+        android:id="@+id/habitStatusActions"
+        style="?android:attr/buttonBarStyle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/itemTextName"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/itemDateLabel"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <Button
+            android:id="@+id/habitCompleteButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/habit_complete" />
+
+        <Button
+            android:id="@+id/habitSkipButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/habit_skip" />
+
+        <Button
+            android:id="@+id/habitClearButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/habit_unrecorded" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/itemEditButton"

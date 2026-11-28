@@ -13,12 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.calendarapp.databinding.MainOverviewBinding
-import com.kizitonwose.calendar.core.CalendarDay
-import com.kizitonwose.calendar.core.DayPosition
-import com.kizitonwose.calendar.core.firstDayOfWeekFromLocale
-import com.kizitonwose.calendar.view.MonthDayBinder
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -54,67 +49,41 @@ class MainOverviewFragment : Fragment() {
     private fun setupEventList() {
         itemAdapter = CalendarItemAdapter(
             onDeleteRequested = viewModel::delete,
-            onEditRequested = { item ->
-                viewModel.requestEdit(item)
+            onEditRequested = edit@{ item ->
+                if (item is PeriodPrediction) return@edit
                 val destination = when (item) {
                     is Appointment -> R.id.nav_appointments
                     is PeriodLog -> R.id.nav_periods
-                    is HabitCheck -> R.id.nav_habits
+                    is HabitCheck, is HabitOccurrence -> R.id.nav_habits
                     is Todo -> R.id.nav_todo
+                    is PeriodPrediction -> error("Predictions are not editable")
                 }
-                (requireActivity() as MainActivity).selectBottomDestination(destination)
+                (requireActivity() as MainActivity).openOverviewEditor(destination, item)
             },
             onCompletionChanged = viewModel::toggleComplete,
+            onHabitStatusChanged = { occurrence, status ->
+                viewModel.setHabitStatus(occurrence.habit.id, LocalDate.parse(occurrence.dateKey), status)
+            },
         )
         binding.dailySummaryList.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = itemAdapter
+            // Changing the selected day replaces the entire list. Keep the new rows
+            // immediately tappable, with no outgoing rows intercepting touches.
+            itemAnimator = null
         }
     }
 
-    private fun setupCalendar() = with(binding.calendarView) {
-        dayBinder = object : MonthDayBinder<CalendarDayViewContainer> {
-            override fun create(view: View) = CalendarDayViewContainer(view)
-
-            override fun bind(container: CalendarDayViewContainer, day: CalendarDay) {
-                val dayBinding = container.binding
-                val itemsForDate = state.items.filter { it.dateKey == day.date.toString() }
-
-                dayBinding.calendarDayRoot.setBackgroundResource(0)
-                dayBinding.calendarDayText.apply {
-                    text = day.date.dayOfMonth.toString()
-                    setBackgroundResource(
-                        if (day.date == state.selectedDate) R.drawable.date_selector else 0,
-                    )
-                }
-                dayBinding.appointmentIndicator.isVisible = itemsForDate.any { it is Appointment }
-                dayBinding.periodIndicator.isVisible = itemsForDate.any { it is PeriodLog }
-                dayBinding.habitIndicator.isVisible = itemsForDate.any { it is HabitCheck }
-                dayBinding.todoIndicator.isVisible = itemsForDate.any { it is Todo }
-
-                dayBinding.calendarDayRoot.setOnClickListener {
-                    viewModel.selectDate(day.date)
-                    if (day.position != DayPosition.MonthDate) {
-                        smoothScrollToMonth(YearMonth.from(day.date))
-                    }
-                }
-            }
-        }
-
-        val currentMonth = YearMonth.now()
-        setup(
-            currentMonth.minusMonths(12),
-            currentMonth.plusMonths(12),
-            firstDayOfWeekFromLocale(),
-        )
-        scrollToMonth(currentMonth)
-    }
+    private fun setupCalendar() = binding.calendarView.setupCalendar(viewModel, CalendarSection.OVERVIEW) { state }
 
     private fun render(newState: CalendarUiState) {
+        val previous = state
         state = newState
         binding.idTVDate.text = newState.selectedDate.format(DATE_FORMAT)
-        itemAdapter.submitList(newState.itemsForSelectedDate())
-        binding.calendarView.notifyCalendarChanged()
+        val rows = newState.selectedDay.items
+        itemAdapter.submitList(rows)
+        binding.overviewEmptyState.isVisible = rows.isEmpty()
+        binding.calendarView.redrawChangedDays(previous, newState)
     }
 
     private fun showDatePicker() {
@@ -124,7 +93,7 @@ class MainOverviewFragment : Fragment() {
             { _, year, month, dayOfMonth ->
                 val date = LocalDate.of(year, month + 1, dayOfMonth)
                 viewModel.selectDate(date)
-                binding.calendarView.smoothScrollToDate(date)
+                binding.calendarView.revealCalendarDate(viewModel, date)
             },
             selectedDate.year,
             selectedDate.monthValue - 1,

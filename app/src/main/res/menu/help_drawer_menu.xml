@@ -1,0 +1,11 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item android:id="@id/nav_overview" android:title="@string/nav_overview" />
+        <item android:id="@id/nav_appointments" android:title="@string/nav_appointments" />
+        <item android:id="@id/nav_periods" android:title="@string/nav_periods" />
+        <item android:id="@id/nav_habits" android:title="@string/nav_habits" />
+        <item android:id="@id/nav_todo" android:title="@string/nav_todos" />
+        <item android:id="@+id/nav_settings" android:title="@string/nav_settings" />
+        <item android:id="@+id/nav_help" android:title="@string/nav_help" />
+    </group>
+</menu>

@@ -29,11 +29,12 @@
     <!-- Add CalendarView to display the Calendar -->
     <com.kizitonwose.calendar.view.CalendarView
         android:id="@+id/calendarView"
+        android:saveEnabled="false"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         calendar:cv_dayViewResource="@layout/calendar_day_layout"
         android:layout_below="@id/idTVDate"
-        android:layout_marginTop="30dp"
+        android:layout_marginTop="4dp"
         calendar:cv_daySize="seventhWidth"
         />
     <LinearLayout
@@ -45,71 +46,123 @@
         >
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/apptSummaryList"
+            style="@style/SummaryList"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:layout_margin="16dp"
-            android:clipToPadding="false"
-            android:padding="12dp" />
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginVertical="4dp"
+            android:padding="4dp" />
+        <TextView
+            android:id="@+id/appointmentEmptyState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp"
+            android:gravity="center"
+            android:text="@string/empty_appointments"
+            android:visibility="gone" />
         <Button
             android:id="@+id/addApptButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end"
             android:layout_marginEnd="16dp"
-            android:layout_marginBottom="32dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/action_add"
             />
     </LinearLayout>
-    <LinearLayout
+    <ScrollView
         android:id="@+id/appointmentAddNewPanel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:layout_below="@id/calendarView"
-        android:visibility="gone"
-        >
-        <Button
-            android:id="@+id/closeApptButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:text="@string/action_close"/>
-        <EditText
-            android:id="@+id/appointmentTitleInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:hint="@string/appointment_prompter"
-            android:inputType="text" />
-        <EditText
-            android:id="@+id/appointmentNotesInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:hint="@string/notes_prompter"
-            android:inputType="text" />
-        <EditText
-            android:id="@+id/appointmentTimeInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="16dp"
-            android:hint="@string/time_prompter"
-            android:inputType="time" />
+        android:fillViewport="true"
+        android:importantForAutofill="noExcludeDescendants"
+        android:visibility="gone">
 
-        <Spinner
-            android:id="@+id/meridiem_Spinner"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:entries="@array/meridiem_Spinner_Options"/>
+            android:orientation="vertical">
+            <Button
+                android:id="@+id/closeApptButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:text="@string/action_close"/>
+            <EditText
+                android:id="@+id/appointmentTitleInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:hint="@string/appointment_prompter"
+                android:inputType="text" />
+            <Button
+                android:id="@+id/appointmentDateInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:hint="@string/appointment_date" />
+            <EditText
+                android:id="@+id/appointmentNotesInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:hint="@string/notes_prompter"
+                android:inputType="text" />
+            <TextView
+                android:id="@+id/appointmentTimeLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/appointment_time_12" />
 
-        <Button
-            android:id="@+id/addApptConfirmButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="32dp"
-            android:text="@string/add_appointment_text" />
-    </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Spinner
+                    android:id="@+id/appointmentHourSpinner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/appointment_hour"
+                    android:prompt="@string/appointment_hour" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/time_separator" />
+
+                <Spinner
+                    android:id="@+id/appointmentMinuteSpinner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/appointment_minute"
+                    android:prompt="@string/appointment_minute" />
+
+                <Spinner
+                    android:id="@+id/appointmentMeridiemSpinner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/appointment_meridiem"
+                    android:entries="@array/meridiem_Spinner_Options" />
+            </LinearLayout>
+
+            <include
+                android:id="@+id/reminderFields"
+                layout="@layout/reminder_fields" />
+
+            <Button
+                android:id="@+id/addApptConfirmButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="32dp"
+                android:text="@string/add_appointment_text" />
+        </LinearLayout>
+    </ScrollView>
 </RelativeLayout>
